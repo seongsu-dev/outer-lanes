@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- 게임을 내려받는 동안의 화면. 내보낼 때 Godot가 $GODOT_… 자리를 채운다. export_presets.cfg의 custom_html_shell이 가리킨다.
+     번역 파일(client/i18n/text.csv)을 받기 전이라 문구를 여기에 직접 둔다. 만든 방식은 docs/loading-screen.md에 있다. -->
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+	<meta name="theme-color" content="#07090b">
+	<title>Outer Lanes</title>
+	<style>
+/* 색은 client/ui/flight/hud_style.gd와 같다. */
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { color: #d6f3f6; background: #07090b; overflow: hidden; touch-action: none; }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+#loading {
+	position: fixed; inset: 0; z-index: 1; overflow: hidden; background: #07090b;
+	font: 16px/1.5 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+	word-break: keep-all; text-align: center; transition: opacity .6s;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+#chart {
+	--size: min(300px, 62vw, 46vh);
+	position: absolute; left: 50%; top: 42%; width: var(--size); height: var(--size); transform: translate(-50%, -50%);
+}
+#chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* 시동을 거는 동안에는 자바스크립트가 멈춘다. 투명도만 바꾸는 움직임은 그때도 이어진다. */
+#star {
+	position: absolute; inset: -45%; border-radius: 50%; will-change: opacity;
+	background: radial-gradient(closest-side, rgba(94, 178, 196, .42), rgba(40, 100, 116, .16) 45%, transparent);
+	animation: breathe 2.4s ease-in-out infinite alternate;
+}
+@keyframes breathe { from { opacity: .35; } to { opacity: 1; } }
+#words { position: absolute; left: 24px; right: 24px; top: calc(42% + min(150px, 31vw, 23vh) + 5vh); }
+h1 { margin: 0; font-size: min(34px, 8vw, 9vh); font-weight: 600; line-height: 1.2; letter-spacing: .24em; text-indent: .24em; }
+#state { margin: .7em 0 0; color: #a9c6cb; font-variant-numeric: tabular-nums; }
+#detail { margin: .3em auto 0; max-width: 34em; color: #a9c6cb; font-size: 13px; overflow-wrap: anywhere; }
+#retry {
+	margin-top: 1em; padding: .6em 1.6em; border: 0; border-top: 2px solid #ffcf8a; background: #6b4217; color: #ffe9c9;
+	font: inherit; font-weight: 600; cursor: pointer;
+}
+#loading.failed #star { animation: none; opacity: .2; }
+#loading.failed #trail { stroke: #ff9a5a; }
+[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #star { animation: none; opacity: .7; } }
+	</style>
+	<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<meta name="robots" content="noindex"><script src="music/limiter.js"></script>
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+	<div id="loading">
+		<div id="chart">
+			<div id="star"></div>
+			<!-- art/brand/logo.svg와 같은 자리와 색. 다 받으면 로고가 완성된다. -->
+			<svg viewBox="0 0 512 512" fill="none" aria-hidden="true">
+				<g stroke="#a9c6cb" stroke-width="1.5">
+					<circle cx="256" cy="256" r="330" opacity=".2"/><circle cx="256" cy="256" r="520" opacity=".13"/>
+					<circle cx="256" cy="256" r="800" opacity=".09"/><circle cx="256" cy="256" r="1200" opacity=".06"/>
+				</g>
+				<circle cx="256" cy="256" r="80" stroke="#5b8e99" stroke-width="16"/>
+				<circle cx="256" cy="256" r="136" stroke="#a9c6cb" stroke-width="18"/>
+				<circle cx="256" cy="256" r="196" stroke="#f2a33a" stroke-width="2" opacity=".45"/>
+				<circle id="trail" cx="256" cy="256" r="196" stroke="#f2a33a" stroke-width="32" pathLength="360" stroke-dasharray="0 360" transform="rotate(7 256 256)"/>
+				<circle cx="256" cy="256" r="34" fill="#d6f3f6"/>
+				<path id="ship" d="M60 0L-40 44L-18 0L-40 -44Z" fill="#fff" transform="rotate(7 256 256) translate(452 256) rotate(90)"/>
+			</svg>
+		</div>
+		<div id="words">
+			<h1>OUTER LANES</h1>
+			<p id="state" role="status"></p>
+			<p id="detail" hidden></p>
+			<button id="retry" type="button" hidden></button>
+		</div>
+	</div>
+	<noscript>Outer Lanes needs JavaScript. 자바스크립트를 켜야 게임이 열립니다.</noscript>
+
+	<script src="index.js"></script>
+	<script>
+(function () {
+	const TEXTS = {
+		en: {
+			receiving: 'Receiving lane data', starting: 'Starting engines', failed: 'Could not open the game',
+			network: 'Check your connection and try again.', missing: 'This browser is missing something the game needs. Try the latest Chrome or Edge.', retry: 'Try again',
+		},
+		ko: {
+			receiving: '항로 데이터 수신 중', starting: '엔진 시동 중', failed: '게임을 열지 못했습니다',
+			network: '인터넷 연결을 확인하고 다시 시도해 주세요.', missing: '이 브라우저에는 게임에 필요한 기능이 없습니다. 최신 크롬이나 엣지로 열어 주세요.', retry: '다시 시도',
+		},
+	};
+	// 게임에서 고른 언어가 있으면 그것을 쓴다. client/ui/language.gd가 적는다.
+	let saved = null;
+	try { saved = localStorage.getItem('outer-lanes-language'); } catch {}
+	const language = saved in TEXTS ? saved : navigator.language.startsWith('ko') ? 'ko' : 'en';
+	const text = TEXTS[language];
+	const find = (id) => document.getElementById(id);
+	const loading = find('loading'), state = find('state'), trail = find('trail'), ship = find('ship');
+	document.documentElement.lang = language;
+
+	// 로고의 꼬리는 256도, 배는 그 끝에서 52도 앞에 있다.
+	function show(part) {
+		trail.setAttribute('stroke-dasharray', `${256 * part} 360`);
+		ship.setAttribute('transform', `rotate(${7 + 308 * part} 256 256) translate(452 256) rotate(90)`);
+		const line = part < 1 ? `${text.receiving} ${Math.floor(part * 100)}%` : text.starting;
+		if (state.textContent !== line) state.textContent = line;
+	}
+
+	function fail(advice, reason) {
+		console.error(reason);
+		loading.classList.add('failed');
+		state.textContent = text.failed;
+		find('detail').textContent = advice;
+		find('detail').hidden = false;
+		find('retry').textContent = text.retry;
+		find('retry').hidden = false;
+		find('retry').addEventListener('click', () => location.reload());
+	}
+
+	show(0);
+	const missing = Engine.getMissingFeatures({ threads: false });
+	if (missing.length) {
+		fail(text.missing, missing.join('\n'));
+		return;
+	}
+	let most = 0; // 크기를 다시 알아내도 배가 뒤로 가지 않게 한다.
+	new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":24986176,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
+		onProgress(current, total) {
+			if (total > 0) show(most = Math.max(most, Math.min(current / total, 1)));
+		},
+	}).then(() => {
+		// 게임이 첫 장을 그린 다음에 걷는다.
+		requestAnimationFrame(() => requestAnimationFrame(() => {
+			loading.classList.add('done');
+			setTimeout(() => loading.remove(), 700);
+		}));
+	}, (error) => fail(text.network, error));
+}());
+	</script>
+</body>
+</html>
+
